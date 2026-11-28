@@ -4,15 +4,11 @@
     "name": "Bezael Pérez",
     "url": "https://dominicode.com"
   },
-  "description": "Dominicode skills: the SDD lifecycle and CBRM harness setup for agent-driven development, and Spanish-language marketing skills.",
+  "description": "Dominicode skills: the SDD lifecycle and CBRM harness setup for agent-driven development.",
   "plugins": [
     {
       "name": "dominicode-sdd-creator",
       "source": "./"
-    },
-    {
-      "name": "dominicode-marketing",
-      "source": "./skills/marketing"
     }
   ]
 }

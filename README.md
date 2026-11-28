@@ -21,16 +21,7 @@
 | `dominicode-sdd-creator` | Full Spec-Driven Development lifecycle — Issue/understanding, spec/plan/tasks, evidence-based implementation, review, final verification and PR/handoff. |
 | `dominicode-harness-init` | Sets up the lane for agent work: audits the repo's real verification commands and generates an `AGENTS.md` with Contract, Lane and Verdict sections, plus spec and PR templates. |
 
-### Marketing (in Spanish)
-
-A separate plugin, `dominicode-marketing`, so installing the SDD skills doesn't load sales skills. These skills write and analyze copy in Spanish.
-
-| Skill | Description |
-|-------|-------------|
-| `dominicode-sales-email-isra-hormozi` | Sales and launch emails: Isra Bravo's conversational voice plus Hormozi-style offer stacking. Subject, preheader, hook, body and one CTA. |
-| `hormozi-offer-builder` | Builds or fixes an offer with the Value Equation and its six dimensions (promise, price, risk, time, effort, scarcity). |
-| `hormozi-landing-audit` | Scores a sales or landing page against the Value Equation and Grand Slam Offer, with concrete rewrites for hero and CTA. |
-| `dominicode-launch-guide` | Step-by-step launch guidance for digital products: courses, KDP books, SaaS, memberships, workshops. |
+Looking for Dominicode's Spanish-language marketing skills (sales emails, offers, launches)? They moved to [bezael/dominicode-marketing](https://github.com/bezael/dominicode-marketing).
 
 ---
 
@@ -57,22 +48,20 @@ Inside Claude Code, add this repo as a marketplace and install the plugin (both 
 /plugin install dominicode-sdd-creator@dominicode
 ```
 
-The marketing skills are a separate plugin in the same marketplace: `/plugin install dominicode-marketing@dominicode`.
-
 The plugin also ships the [verified done](#verified-done-the-short-loop-the-agent-cannot-skip) hooks. They do nothing in a repo without a CBRM lane.
 
 On Claude Code 2.1.275 or later, one line does both: `/plugin install dominicode-sdd-creator --marketplace bezael/sdd-creator`. To update later, run `claude plugin marketplace update dominicode` and `claude plugin update dominicode-sdd-creator@dominicode` in your terminal, then restart Claude Code.
 
 ### Pi package
 
-[Pi](https://pi.dev) implements the Agent Skills specification, so it loads the same `SKILL.md` files. The repo is a Pi package (`package.json`, `"pi"` key) with all six skills:
+[Pi](https://pi.dev) implements the Agent Skills specification, so it loads the same `SKILL.md` files. The repo is a Pi package (`package.json`, `"pi"` key) with both skills:
 
 ```bash
 pi install git:github.com/bezael/sdd-creator      # for you (~/.pi/agent/settings.json)
 pi install -l git:github.com/bezael/sdd-creator   # for this project (.pi/settings.json)
 ```
 
-Invoke a skill with `/skill:dominicode-sdd-creator` or `/skill:dominicode-harness-init`, or just describe the feature and let Pi pick it. To keep only the engineering skills, turn the marketing ones off with `pi config`. Update with `pi update --extensions`.
+Invoke a skill with `/skill:dominicode-sdd-creator` or `/skill:dominicode-harness-init`, or just describe the feature and let Pi pick it. Update with `pi update --extensions`.
 
 If you already copied a skill to `~/.agents/skills/` or `.agents/skills/`, Pi loads that copy first and warns about the name collision: delete it so the package version wins.
 
@@ -152,8 +141,8 @@ Paste the contents of `.agents/dominicode-harness-init/references/generic-prompt
 bezael/sdd-creator
 ├── .claude-plugin/
 │   ├── plugin.json               ← read by the npx skills CLI and Claude Code
-│   └── marketplace.json          ← Claude Code marketplace: both plugins
-├── package.json                  ← Pi package: all six skills + the verified-done extension
+│   └── marketplace.json          ← Claude Code marketplace
+├── package.json                  ← Pi package: both skills + the verified-done extension
 ├── extensions/
 │   ├── dominicode-verified-done.ts  ← Pi: runs the lane's short loop before the agent may stop
 │   └── verified-done-core.mjs    ← the logic both agents share
@@ -162,13 +151,6 @@ bezael/sdd-creator
 │   └── verified-done.mjs         ← Claude Code: runs the lane's short loop before Claude may stop
 ├── tests/                        ← node --test, for verified done (Pi and Claude Code)
 ├── skills/
-│   ├── marketing/                ← plugin dominicode-marketing (Spanish skills)
-│   │   ├── .claude-plugin/plugin.json
-│   │   ├── README.md
-│   │   ├── dominicode-sales-email-isra-hormozi/
-│   │   ├── hormozi-offer-builder/
-│   │   ├── hormozi-landing-audit/
-│   │   └── dominicode-launch-guide/
 │   └── engineering/
 │       ├── README.md
 │       ├── dominicode-harness-init/
