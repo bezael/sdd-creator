@@ -1,7 +1,7 @@
 {
   "name": "dominicode-sdd-creator",
   "version": "1.10.0",
-  "description": "Dominicode skills for Pi: the SDD lifecycle and CBRM harness setup for agent-driven development, an extension that runs the lane's short loop before the agent may stop, plus Spanish-language marketing skills.",
+  "description": "Dominicode skills for Pi: the SDD lifecycle and CBRM harness setup for agent-driven development, an extension that runs the lane's short loop before the agent may stop.",
   "keywords": [
     "pi-package",
     "agent-skills",
@@ -30,11 +30,7 @@
   "pi": {
     "skills": [
       "./skills/engineering/dominicode-sdd-creator",
-      "./skills/engineering/dominicode-harness-init",
-      "./skills/marketing/dominicode-launch-guide",
-      "./skills/marketing/dominicode-sales-email-isra-hormozi",
-      "./skills/marketing/hormozi-landing-audit",
-      "./skills/marketing/hormozi-offer-builder"
+      "./skills/engineering/dominicode-harness-init"
     ],
     "extensions": [
       "./extensions/dominicode-verified-done.ts"
