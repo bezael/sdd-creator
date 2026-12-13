@@ -28,6 +28,7 @@
   - 🔗 Integration — test that crosses modules
 - **Task IDs** use `TASK-XX` and remain stable when tasks are checked or reordered
 - **Each verifiable task carries a completion contract:** Criterion, Files, Verify, Done when and a short Evidence record
+- **Contract tests** (optional, 🔴/🟢 tasks): the test files the proof relies on, as a repo-relative path or glob in backticks, comma-separated for several. Add it when `Verify` doesn't name the test file (`npm test -- votes`), so a proof locker such as ai-workflow-kit `verify --freeze` can detect a test weakened to pass. Keep `Verify:` and `Contract tests:` on lines of their own: a locker reads them only there
 - Not every field applies to pure coordination or documentation tasks. Any task that changes observable behavior, code, configuration or data **must** define objective verification.
 - Valid verification includes tests, lint, typecheck, build, commands, queries, HTTP requests, observable behavior, or a precisely defined manual check when automation is not practical.
 - `[x]` means the stated verification was executed and produced the expected result. It never means “the agent says it is finished.”
@@ -83,6 +84,8 @@
 
   Verify: `[command scoped to this test]`
 
+  Contract tests: `tests/[module]/[case].test.ts`
+
   Done when: the test fails for the expected missing behavior, not because of syntax, imports, environment or configuration
 
   Evidence: [expected failure summary]
@@ -96,6 +99,8 @@
   - `tests/[module]/[case].test.ts`
 
   Verify: `[command scoped to this behavior]`
+
+  Contract tests: `tests/[module]/[case].test.ts`
 
   Done when: verification exits 0 and the implementation adds no behavior beyond the criterion
 
