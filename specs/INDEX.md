@@ -19,6 +19,8 @@
 | CBRM and ai-workflow-kit | Separate tools that read each other's harness format (lane in `AGENTS.md` ↔ `.ak/config.md`); neither writes the other's file | Chosen over merging on 2026-10-21: users mix the tools, and two writers on one file would fight | `ak-config-fallback` |
 | Spec provenance | `spec.md` `source` is a list of `{ type: github_issue \| intent \| doc }`; a single-object `source` still reads as one entry | An Issue, an accepted intent and a PRD can all feed one spec; review of `intent-md` found a single object couldn't hold them | `intent-md` |
 | Intent status | Lives only in `intent.md`'s YAML header (`draft` → `accepted` \| `rejected`); INDEX mirrors it as **intent** or **rejected** until `spec.md` exists | One status field per artifact, so the header and a body section can't disagree | `intent-md` |
+| SKILL.md stays lean | New lifecycle rules go in `references/`; SKILL.md gets at most a one-clause pointer, and any SKILL.md change runs the behavior evals with n≥24 against the base branch | Two extra sentences in Step 5 cut the LOW-context interview eval from 22/24 to 12/24; the pointer brought it back to 20/24 | `proof-validity` |
+| UNSCORED | A check that could not produce a verdict (spawn error, exit 126/127/9009, timeout, and on win32 a `cmd.exe` exit 1 whose first word is not a built-in and does not resolve) is UNSCORED: never green, never an attempt, gate FAIL; same definition as ai-workflow-kit `verify` | Telling "couldn't run" from "failed" keeps the agent from fixing code for an environment problem (Harness²: unscored is not zero) | `proof-validity` |
 
 ---
 
@@ -31,6 +33,7 @@
 | `claude-verified-done` | The verified-done check for Claude Code as plugin hooks, on a core shared with Pi; this repo adopts its own CBRM lane (PR #14) | completed | Plain ESM hook, `node --test` | `pi-verified-done` |
 | `pi-verified-done` | Pi extension that runs the lane's short loop when the agent stops and sends a red result back to it, up to 3 times per prompt (PR #13) | completed | TypeScript Pi extension, `node --test` | `contract-based-review` |
 | `intent-md` | Capture the idea as `intent.md` (problem, outcome, accept/reject) before any spec, required for LOW-context requests (shipped in PR #1 without `specs/` artifacts) | completed | Markdown skills, templates | `contract-based-review` |
+| `proof-validity` | Evidence counts only when the proof could tell right from wrong and ran: four proof checks, optional `Canary:` line, UNSCORED in verified-done and final verification | completed | Markdown skills, core ESM, `node --test` | `claude-verified-done`, `pi-verified-done`, kit `verify-proof-validity` |
 
 ---
 

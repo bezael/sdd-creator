@@ -8,21 +8,24 @@
 //
 // CBRM by Bezael Pérez · Dominicode
 
-import { execFile, spawn } from "node:child_process";
+import { execFile, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
 /** @typedef {{ command: string, knownRed: boolean }} LoopCommand */
 /** @typedef {{ code: number | null, output: string, timedOut: boolean }} CommandRun */
-/** @typedef {LoopCommand & CommandRun} CommandResult */
+/** @typedef {LoopCommand & CommandRun & { unscored?: string | null }} CommandResult */
+/** @typedef {{ command: string, reason: string }} Unscored */
 /**
  * @typedef {{ kind: "green", passed: number, total: number }
- *   | { kind: "red", failing: string[] }
- *   | { kind: "gave-up", failing: string[], tries: number }} Verdict
+ *   | { kind: "red", failing: string[], unscored: Unscored[] }
+ *   | { kind: "unscored", unscored: Unscored[] }
+ *   | { kind: "gave-up", failing: string[], tries: number, unscored?: Unscored[] }} Verdict
  */
 /**
  * What one prompt has done so far. Kept in memory by Pi, in a file per session by Claude Code.
- * @typedef {{ attempts: number, gaveUp: boolean, edited: boolean, recheck: boolean, baseline: string | null }} StopState
+ * @typedef {{ attempts: number, gaveUp: boolean, edited: boolean, recheck: boolean, baseline: string | null, red?: string[] }} StopState
+ * `red`: lane commands that were red earlier in this prompt.
  */
 
 export const MAX_ATTEMPTS = 3;
@@ -60,8 +63,62 @@ export function parseShortLoop(markdown) {
 	return commands;
 }
 
+// ─── UNSCORED: a command that could not produce a verdict ─────────────────────
+
+const NOT_FOUND = new Set([127, 9009]); // POSIX sh · cmd.exe in batch context
+/** cmd.exe internal commands: `where` can't find them, yet they exist. Same list as ai-workflow-kit. */
+const CMD_BUILTINS = new Set([
+	"assoc", "break", "call", "cd", "chdir", "cls", "color", "copy", "date", "del",
+	"dir", "echo", "endlocal", "erase", "exit", "for", "ftype", "goto", "if", "md",
+	"mkdir", "mklink", "move", "path", "pause", "popd", "prompt", "pushd", "rd",
+	"rem", "ren", "rename", "rmdir", "set", "setlocal", "shift", "start", "time",
+	"title", "type", "ver", "verify", "vol",
+]);
+
+/** @param {string} command */
+const firstWord = (command) => {
+	// `(cd pkg && npm test)` and `@echo off` start with cmd syntax, not the command.
+	const m = command.trim().replace(/^[(@\s]+/, "").match(/^"([^"]*)"|^'([^']*)'|^(\S+)/);
+	return m ? (m[1] ?? m[2] ?? m[3]) : "";
+};
+
+/** @param {string} word @param {string} [cwd] */
+function resolvesOnWindows(word, cwd = process.cwd()) {
+	const exts = ["", ...(process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean)];
+	if (exts.some((ext) => fs.existsSync(path.resolve(cwd, word + ext)))) return true;
+	if (/[\\/]/.test(word)) return false;
+	return spawnSync("where", [word], { stdio: "ignore", cwd }).status === 0;
+}
+
+/**
+ * Why a run produced no verdict, or null when it did. Same rule as ai-workflow-kit `verify`:
+ * could not start, timed out, 126, 127/9009 — and, because cmd.exe exits 1 for a missing command
+ * and words the error in the OS language, exit 1 on win32 when the first word (after a leading
+ * `(` or `@`) is not a built-in, holds no `%`/`!` variable, and resolves neither as a file
+ * (PATHEXT tried) nor through `where`. Keep in step with ai-workflow-kit `classifyRun`.
+ * @param {CommandRun} run
+ * @param {string} command
+ * @param {{ platform?: string, cwd?: string, resolves?: (word: string, cwd?: string) => boolean }} [options]
+ * @returns {string | null}
+ */
+export function unscoredReason(run, command, { platform = process.platform, cwd, resolves = resolvesOnWindows } = {}) {
+	if (run.timedOut) return "timed out";
+	if (run.code === null) return "could not start";
+	if (run.code === 126) return "not executable";
+	if (NOT_FOUND.has(run.code)) return "command not found";
+	if (run.code === 1 && platform === "win32") {
+		const word = firstWord(command);
+		// `%BIN%\vitest`, `!TOOL!`: expanded by cmd at run time — can't tell, so not "not found".
+		const expanded = /[%!]/.test(word);
+		if (word && !expanded && !CMD_BUILTINS.has(word.toLowerCase()) && !resolves(word, cwd)) return "command not found";
+	}
+	return null;
+}
+
 /** @param {CommandResult} r */
-const isRed = (r) => !r.knownRed && r.code !== 0;
+const isRed = (r) => !r.knownRed && !r.unscored && r.code !== 0;
+/** @param {CommandResult} r */
+const isUnscored = (r) => !r.knownRed && Boolean(r.unscored);
 
 /**
  * What the agent reads when the short loop is red.
@@ -71,13 +128,19 @@ const isRed = (r) => !r.knownRed && r.code !== 0;
  */
 export function failureMessage(results, attempt, maxAttempts) {
 	const failures = results.filter(isRed).map((r) => {
-		const how = r.timedOut ? "timed out" : `exited ${r.code}`;
 		const output = r.output.length > OUTPUT_TAIL ? `…${r.output.slice(-OUTPUT_TAIL)}` : r.output;
-		return `\`${r.command}\` ${how}:\n\n\`\`\`\n${output.trim()}\n\`\`\``;
+		return `\`${r.command}\` ${r.code === null ? "could not run" : `exited ${r.code}`}:\n\n\`\`\`\n${output.trim()}\n\`\`\``;
 	});
+	const unscored = results.filter(isUnscored);
+	const couldNotRun = unscored.length
+		? [
+				`These could not run, so they are not a verdict on your change: ${unscored.map((r) => `\`${r.command}\` (${r.unscored})`).join(", ")}. Do not edit the lane or tests to work around them; say so in your answer.`,
+			]
+		: [];
 	return [
 		`The lane's short loop is red, so the task is not done (verified-done, attempt ${attempt} of ${maxAttempts}).`,
 		...failures,
+		...couldNotRun,
 		"Fix the cause in the code and stop again; the short loop will run again. Do not edit tests or the lane to make it pass.",
 	].join("\n\n");
 }
@@ -89,8 +152,11 @@ export function statusText(verdict) {
 			return `✓ short loop ${verdict.passed}/${verdict.total}`;
 		case "red":
 			return `✗ short loop: ${verdict.failing.join(", ")}`;
+		case "unscored":
+			return `? short loop unscored: ${verdict.unscored.map((u) => `${u.command} (${u.reason})`).join(", ")}`;
 		case "gave-up":
-			return `✗ short loop still red after ${verdict.tries} tries: ${verdict.failing.join(", ")}`;
+			return `✗ short loop still red after ${verdict.tries} tries: ${verdict.failing.join(", ")}` +
+				(verdict.unscored?.length ? `; unscored: ${verdict.unscored.map((u) => `${u.command} (${u.reason})`).join(", ")}` : "");
 	}
 }
 
@@ -200,24 +266,29 @@ export function readLane(cwd) {
  * @param {LoopCommand[]} commands
  * @param {string} cwd
  * @param {(command: string, cwd: string) => Promise<CommandRun>} run
+ * @param {{ platform?: string, resolves?: (word: string, cwd?: string) => boolean }} [classify]
  * @returns {Promise<CommandResult[]>}
  */
-export async function runLoop(commands, cwd, run = runInShell) {
+export async function runLoop(commands, cwd, run = runInShell, classify = {}) {
 	const results = [];
-	for (const c of commands) results.push({ ...c, ...(await run(c.command, cwd)) });
+	for (const c of commands) {
+		const r = await run(c.command, cwd);
+		results.push({ ...c, ...r, unscored: unscoredReason(r, c.command, { cwd, ...classify }) });
+	}
 	return results;
 }
 
 /** @param {CommandResult[]} results @returns {Verdict} */
 export function verdictOf(results) {
 	const failing = results.filter(isRed).map((r) => r.command);
-	return failing.length
-		? { kind: "red", failing }
-		: { kind: "green", passed: results.filter((r) => r.code === 0).length, total: results.length };
+	const unscored = results.filter(isUnscored).map((r) => ({ command: r.command, reason: /** @type {string} */ (r.unscored) }));
+	if (failing.length) return { kind: "red", failing, unscored };
+	if (unscored.length) return { kind: "unscored", unscored };
+	return { kind: "green", passed: results.filter((r) => r.code === 0).length, total: results.length };
 }
 
 /** @returns {StopState} */
-export const freshState = () => ({ attempts: 0, gaveUp: false, edited: false, recheck: false, baseline: null });
+export const freshState = () => ({ attempts: 0, gaveUp: false, edited: false, recheck: false, baseline: null, red: [] });
 
 /**
  * A new user prompt: the attempt counter starts over and the git snapshot becomes the baseline.
@@ -234,13 +305,14 @@ export async function startPrompt(cwd, snapshot = gitSnapshot) {
  * - `skip`: nothing to check (no lane, no change, already gave up)
  * - `green`: the short loop passed, let it stop
  * - `red`: send `message` back to the agent and keep it working
+ * - `unscored`: no red, but a command could not run: let it stop, count no attempt, tell the user
  * - `gave-up`: still red after maxAttempts, let it stop and tell the user
  * @param {StopState} state
  * @param {string} cwd
- * @param {{ maxAttempts?: number, run?: (command: string, cwd: string) => Promise<CommandRun>, snapshot?: (cwd: string) => Promise<string | null> }} [options]
- * @returns {Promise<{ action: "skip" } | { action: "green" | "gave-up", verdict: Verdict } | { action: "red", verdict: Verdict, message: string }>}
+ * @param {{ maxAttempts?: number, run?: (command: string, cwd: string) => Promise<CommandRun>, snapshot?: (cwd: string) => Promise<string | null>, platform?: string, resolves?: (word: string, cwd?: string) => boolean }} [options]
+ * @returns {Promise<{ action: "skip" } | { action: "green" | "gave-up" | "unscored", verdict: Verdict } | { action: "red", verdict: Verdict, message: string }>}
  */
-export async function onStop(state, cwd, { maxAttempts = MAX_ATTEMPTS, run = runInShell, snapshot = gitSnapshot } = {}) {
+export async function onStop(state, cwd, { maxAttempts = MAX_ATTEMPTS, run = runInShell, snapshot = gitSnapshot, platform, resolves } = {}) {
 	if (state.gaveUp) return { action: "skip" };
 	const commands = readLane(cwd);
 	if (!commands.length) return { action: "skip" };
@@ -249,20 +321,34 @@ export async function onStop(state, cwd, { maxAttempts = MAX_ATTEMPTS, run = run
 	if (!changed) return { action: "skip" };
 	state.edited = false;
 
-	const results = await runLoop(commands, cwd, run);
+	const classify = { ...(platform ? { platform } : {}), ...(resolves ? { resolves } : {}) };
+	const results = await runLoop(commands, cwd, run, classify);
+	// Red earlier in this prompt and now unable to run: breaking the command is not a way out.
+	const wasRed = new Set(state.red ?? []);
+	for (const r of results) {
+		if (r.unscored && wasRed.has(r.command)) {
+			r.output = `(${r.command} was red earlier in this prompt and now could not run: ${r.unscored}.)\n${r.output}`;
+			r.unscored = null;
+		}
+	}
 	const verdict = verdictOf(results);
 	if (verdict.kind === "green") {
 		state.recheck = false;
 		return { action: "green", verdict };
+	}
+	if (verdict.kind === "unscored") {
+		state.recheck = false;
+		return { action: "unscored", verdict };
 	}
 
 	state.attempts++;
 	if (state.attempts > maxAttempts) {
 		state.gaveUp = true;
 		state.recheck = false;
-		return { action: "gave-up", verdict: { kind: "gave-up", failing: verdict.failing, tries: maxAttempts } };
+		return { action: "gave-up", verdict: { kind: "gave-up", failing: verdict.failing, tries: maxAttempts, unscored: verdict.kind === "red" ? verdict.unscored : [] } };
 	}
 
 	state.recheck = true;
+	if (verdict.kind === "red") state.red = [...new Set([...(state.red ?? []), ...verdict.failing])];
 	return { action: "red", verdict, message: failureMessage(results, state.attempts, maxAttempts) };
 }

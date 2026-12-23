@@ -165,6 +165,14 @@ describe("Pi wiring", () => {
 		assert.equal(statuses.at(-1), "✗ short loop: npm test");
 	});
 
+	test("an UNSCORED command settles, shows the status and notifies the user", async () => {
+		const { handlers } = load({ "npm test": 127 });
+		assert.equal(await turn(handlers), undefined);
+		assert.equal(statuses.at(-1), "? short loop unscored: npm test (command not found)");
+		assert.equal(notices.length, 1);
+		assert.match(notices[0], /could not run.*over to you/i);
+	});
+
 	test("a known red does not send the agent back", async () => {
 		const { handlers } = load({ "npm run lint": 1 });
 		assert.equal(await turn(handlers), undefined);
@@ -258,5 +266,138 @@ describe("default export with the real shell", () => {
 		assert.equal(r.continue, true);
 		assert.match(r.entries[0].content, /exited 3/);
 		assert.match(r.entries[0].content, /boom/);
+	});
+});
+
+// ─── UNSCORED (specs/proof-validity) ─────────────────────────────────────────
+
+import * as core from "../extensions/verified-done-core.mjs";
+
+describe("unscoredReason", () => {
+	const r = (code: number | null, timedOut = false) => ({ code, output: "", timedOut });
+	const posix = { platform: "linux" as const };
+
+	test("a verdict is not unscored", () => {
+		assert.equal(core.unscoredReason(r(0), "npm test", posix), null);
+		assert.equal(core.unscoredReason(r(1), "npm test", posix), null);
+	});
+
+	test("126 is not executable; 127 and 9009 are command not found", () => {
+		assert.equal(core.unscoredReason(r(126), "npm test", posix), "not executable");
+		assert.equal(core.unscoredReason(r(127), "npm test", posix), "command not found");
+		assert.equal(core.unscoredReason(r(9009), "npm test", posix), "command not found");
+	});
+
+	test("a timeout is unscored, and so is a run that could not start", () => {
+		assert.equal(core.unscoredReason(r(null, true), "npm test", posix), "timed out");
+		assert.equal(core.unscoredReason(r(null), "npm test", posix), "could not start");
+	});
+
+	test("cmd.exe: exit 1 with an unresolvable first word is command not found", () => {
+		const win = (command: string, resolves: (w: string) => boolean) =>
+			core.unscoredReason(r(1), command, { platform: "win32", resolves });
+		assert.equal(win("pytest -q", () => false), "command not found");
+		assert.equal(win("npx vitest run", () => true), null);
+		assert.equal(win("exit 1", () => { throw new Error("built-ins never reach the resolver"); }), null);
+		assert.equal(win('"my tool.exe" --check', (w) => w === "my tool.exe"), null);
+	});
+
+	test("cmd.exe: same rule as ai-workflow-kit — `(`/`@` stripped, `%`/`!` words never not-found, PATHEXT tried", () => {
+		const win = (command: string, resolves: (w: string) => boolean) =>
+			core.unscoredReason(r(1), command, { platform: "win32", resolves });
+		assert.equal(win("(cd pkg && npm test)", (w) => w === "cd"), null);
+		assert.equal(win("@npm test", (w) => w === "npm"), null);
+		assert.equal(win("%NODE% test.js", () => false), null);
+		assert.equal(win("!TOOL! run", () => false), null);
+	});
+
+	test("cmd.exe: PATHEXT is tried, so `.\\gradlew` finds gradlew.bat", { skip: process.platform !== "win32" }, () => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "verified-done-pathext-"));
+		try {
+			fs.writeFileSync(path.join(dir, "gradlew.bat"), "@exit /b 1\r\n");
+			assert.equal(core.unscoredReason(r(1), ".\\gradlew test", { platform: "win32", cwd: dir }), null);
+		} finally {
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("onStop with UNSCORED commands", () => {
+	const LOOP = "#### Short loop\n\n```bash\nnpm run lint\nnpm test\nnpm run e2e   # known red: staging is flaky\n```\n";
+	let dir: string;
+	beforeEach(() => {
+		dir = fs.mkdtempSync(path.join(os.tmpdir(), "verified-done-unscored-"));
+		fs.writeFileSync(path.join(dir, "AGENTS.md"), LOOP);
+	});
+	afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+	const runs = (results: Record<string, { code: number | null; timedOut?: boolean }>) =>
+		async (command: string) => ({ code: 0, timedOut: false, output: `output of ${command}`, ...results[command] });
+	const stop = (results: Parameters<typeof runs>[0]) => {
+		const state = { ...core.freshState(), edited: true };
+		return core.onStop(state, dir, { run: runs(results), snapshot: async () => null, platform: "linux" }).then((res) => ({ res, state }));
+	};
+
+	test("only UNSCORED: the agent may stop, no attempt is counted, the user is told", async () => {
+		const { res, state } = await stop({ "npm test": { code: 127 } });
+		assert.equal(res.action, "unscored");
+		assert.equal(state.attempts, 0);
+		const text = core.statusText(res.verdict);
+		assert.match(text, /^\? short loop unscored: npm test \(command not found\)/);
+		assert.doesNotMatch(text, /✓/);
+	});
+
+	test("gave-up keeps the UNSCORED list, so the user sees what never ran", async () => {
+		const state = { ...core.freshState(), edited: true };
+		const run = runs({ "npm run lint": { code: 1 }, "npm test": { code: 127 } });
+		let res;
+		for (let i = 0; i <= core.MAX_ATTEMPTS; i++) {
+			state.edited = true;
+			res = await core.onStop(state, dir, { run, snapshot: async () => null, platform: "linux", maxAttempts: core.MAX_ATTEMPTS });
+		}
+		assert.equal(res!.action, "gave-up");
+		assert.match(core.statusText(res!.verdict), /still red .*npm run lint.*unscored: npm test \(command not found\)/);
+	});
+
+	test("a command red earlier in this prompt that now cannot run stays red, not an escape", async () => {
+		const state = { ...core.freshState(), edited: true };
+		const first = await core.onStop(state, dir, { run: runs({ "npm test": { code: 1 } }), snapshot: async () => null, platform: "linux" });
+		assert.equal(first.action, "red");
+		state.edited = true;
+		const second = await core.onStop(state, dir, { run: runs({ "npm test": { code: 127 } }), snapshot: async () => null, platform: "linux" });
+		assert.equal(second.action, "red");
+		assert.equal(state.attempts, 2);
+		assert.match((second as { message: string }).message, /npm test.*was red earlier/s);
+		state.edited = true;
+		const third = await core.onStop(state, dir, { run: runs({ "npm test": { code: null, timedOut: true } }), snapshot: async () => null, platform: "linux" });
+		assert.equal(third.action, "red");
+		assert.doesNotMatch((third as { message: string }).message, /exited null/);
+	});
+
+	test("a timeout is UNSCORED", async () => {
+		const { res } = await stop({ "npm test": { code: null, timedOut: true } });
+		assert.equal(res.action, "unscored");
+		assert.match(core.statusText(res.verdict), /npm test \(timed out\)/);
+	});
+
+	test("red and UNSCORED: red goes back to the agent, UNSCORED listed apart", async () => {
+		const { res, state } = await stop({ "npm run lint": { code: 1 }, "npm test": { code: 127 } });
+		assert.equal(res.action, "red");
+		assert.equal(state.attempts, 1);
+		assert.match(res.message, /`npm run lint` exited 1/);
+		assert.doesNotMatch(res.message, /`npm test` exited 127/);
+		assert.match(res.message, /could not run[\s\S]*`npm test` \(command not found\)/);
+		assert.match(res.message, /Do not edit the lane or tests/);
+	});
+
+	test("a known red stays out of the verdict even when it could not run", async () => {
+		const { res } = await stop({ "npm run e2e": { code: 127 } });
+		assert.equal(res.action, "green");
+	});
+
+	test("all green is unchanged", async () => {
+		const { res } = await stop({});
+		assert.equal(res.action, "green");
+		assert.equal(core.statusText(res.verdict), "✓ short loop 3/3");
 	});
 });

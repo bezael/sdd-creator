@@ -52,6 +52,12 @@ describe("Claude Code hook", () => {
 		assert.deepEqual(JSON.parse(await editedTurn(scripted({}))), { systemMessage: "verified-done: ✓ short loop 2/2" });
 	});
 
+	test("a lane command that could not run lets Claude stop and tells the user, never as green", async () => {
+		const out = JSON.parse(await editedTurn(scripted({ "npm test": 127 })));
+		assert.equal(out.decision, undefined);
+		assert.equal(out.systemMessage, "verified-done: ? short loop unscored: npm test (command not found). Over to you.");
+	});
+
 	test("a stop with no change does nothing", async () => {
 		const options = scripted({ "npm test": 1 });
 		await handle(event("UserPromptSubmit"), options);

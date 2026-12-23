@@ -21,6 +21,7 @@ If a feature needs more than one cycle (because it has sub-behaviors), it is bro
 - The test name is a literal translation of the spec bullet: `"The user can create projects with name, client and rate"` → `it("creates a project with name, client and rate", ...)`.
 - The test must fail for the right reason (the logic doesn't exist yet), not due to syntax errors or broken imports.
 - Verify it fails **before** marking the task as advanced to the next step.
+- A run that fails for environment, import or configuration reasons (runner not installed, module not found, service down) is **UNSCORED**, not red evidence: record `UNSCORED — [reason]`, fix the cause, and re-run until the failure is the expected missing behavior. A 🟢 written on top of an unscored 🔴 has no floor.
 - If you don't know how to write the test, **the spec bullet is ambiguous**. Go back to the spec.
 
 ### 🟢 Green — minimal implementation that passes the test

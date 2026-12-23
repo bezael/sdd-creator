@@ -250,10 +250,13 @@ In a repo whose `AGENTS.md` has the lane `dominicode-harness-init` writes, every
 
 - The result is shown to you: `✓ short loop 2/2`, the commands that are red, or "still red after 3 tries".
 - A command annotated `known red` in the lane runs, but never sends the agent back.
+- A command that could not run at all (not found, not executable, timed out) is **UNSCORED**: it is not a verdict on the change, so it never sends the agent back and never shows as green. You see `? short loop unscored: <command> (<reason>)` and the check is over to you.
 - No lane in `AGENTS.md`: it falls back to the `Test` / `Lint` / `Typecheck` commands that [ai-workflow-kit](https://github.com/bezael/ai-workflow-kit)'s `/ak-setup` records in `.ak/config.md`. Neither: it does nothing.
 - Claude Code: set `DOMINICODE_VERIFIED_DONE=off` to turn it off. Pi: `/verify` runs the short loop now, and `/verify off` / `/verify on` toggle the automatic check.
 
 This repo runs under its own lane: see [`AGENTS.md`](./AGENTS.md).
+
+**Proofs that can tell right from wrong.** `dominicode-sdd-creator` asks for four checks before evidence counts — oracle (the code passes), floor (the 🔴 failed for the right reason), canary (an optional `Canary:` patch, a known-wrong change the proof must reject) and determinism. A Verify that could not run is recorded as `UNSCORED — <reason>`: it never closes a task and fails the final gate. [ai-workflow-kit](https://github.com/bezael/ai-workflow-kit) `verify` runs the `Canary:` lines and reports WEAK proofs.
 
 **See it run:** [`bezael/cbrm-demo`](https://github.com/bezael/cbrm-demo) takes one Issue to one verified PR with both skills. Its first review returned CHANGES REQUIRED on correct code, because two tests passed without proving their criterion. The PR shows the verdict, the mutants that exposed the gap and the fix.
 
