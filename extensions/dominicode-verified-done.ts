@@ -80,6 +80,9 @@ export function createVerifiedDone({ maxAttempts = MAX_ATTEMPTS, run = runInShel
 			if (result.action === "gave-up" && ctx.hasUI) {
 				ctx.ui.notify(`verified-done: short loop still red after ${maxAttempts} tries, over to you`, "warning");
 			}
+			if (result.action === "unscored" && ctx.hasUI) {
+				ctx.ui.notify("verified-done: the short loop could not run, so this is not verified — over to you", "warning");
+			}
 			if (result.action !== "red") return undefined;
 			return {
 				entries: [{ type: "custom_message" as const, customType: STATUS_KEY, content: result.message, display: true }],

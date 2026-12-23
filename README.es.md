@@ -249,11 +249,13 @@ El carril le pide al agente que ejecute el short loop después de cada cambio; p
 En un repo cuyo `AGENTS.md` tenga el carril que escribe `dominicode-harness-init`, cada vez que el agente para después de cambiar archivos se ejecuta el short loop. Si un comando sale en rojo, el agente no puede parar: recibe el comando que falla y su salida, y tiene que arreglar el código. Tras tres comprobaciones en rojo para el mismo prompt deja de insistir y te lo pasa a ti.
 
 - Ves el resultado: `✓ short loop 2/2`, los comandos en rojo o "still red after 3 tries".
-- Un comando marcado `known red` en el carril se ejecuta, pero nunca devuelve al agente al trabajo.
+- Un comando que no pudo ni ejecutarse (no existe, no es ejecutable, timeout) es **UNSCORED**: no es un veredicto sobre el cambio, así que nunca devuelve al agente al trabajo y nunca sale en verde. Ves `? short loop unscored: <comando> (<motivo>)` y la comprobación pasa a ti.
 - Sin carril en `AGENTS.md`, usa los comandos `Test` / `Lint` / `Typecheck` que el `/ak-setup` de [ai-workflow-kit](https://github.com/bezael/ai-workflow-kit) registra en `.ak/config.md`. Si no hay ninguno de los dos, no hace nada.
 - Claude Code: pon `DOMINICODE_VERIFIED_DONE=off` para desactivarlo. Pi: `/verify` ejecuta el short loop ahora, y `/verify off` / `/verify on` activan o desactivan la comprobación automática.
 
 Este repo trabaja con su propio carril: mira [`AGENTS.md`](./AGENTS.md).
+
+**Pruebas que distinguen lo correcto de lo incorrecto.** `dominicode-sdd-creator` pide cuatro comprobaciones antes de que una evidencia cuente — oracle (el código pasa), floor (el 🔴 falló por el motivo correcto), canary (un parche `Canary:` opcional, un cambio incorrecto conocido que la prueba tiene que rechazar) y determinismo. Un Verify que no pudo ejecutarse se registra como `UNSCORED — <motivo>`: nunca cierra una tarea y hace fallar el gate final. El `verify` de [ai-workflow-kit](https://github.com/bezael/ai-workflow-kit) ejecuta las líneas `Canary:` e informa de las pruebas WEAK.
 
 **Míralo funcionando:** [`bezael/cbrm-demo`](https://github.com/bezael/cbrm-demo) lleva un Issue a una PR verificada con las dos skills. Su primera review devolvió CHANGES REQUIRED con el código correcto, porque dos tests pasaban sin probar su criterio. La PR enseña el veredicto, los mutantes que destaparon el hueco y la corrección.
 

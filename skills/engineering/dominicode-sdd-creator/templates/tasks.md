@@ -29,6 +29,8 @@
 - **Task IDs** use `TASK-XX` and remain stable when tasks are checked or reordered
 - **Each verifiable task carries a completion contract:** Criterion, Files, Verify, Done when and a short Evidence record
 - **Contract tests** (optional, 🔴/🟢 tasks): the test files the proof relies on, as a repo-relative path or glob in backticks, comma-separated for several. Add it when `Verify` doesn't name the test file (`npm test -- votes`), so a proof locker such as ai-workflow-kit `verify --freeze` can detect a test weakened to pass. Keep `Verify:` and `Contract tests:` on lines of their own: a locker reads them only there
+- **Canary** (optional, 🟢 tasks): one or more patch files, repo-relative in backticks, comma-separated, each a small known-wrong change to the implementation that the Verify must reject (an off-by-one, a missing check). A proof runner such as ai-workflow-kit `verify` applies each canary after the Verify passes, runs the Verify again, and restores the files; a proof that still passes is WEAK and the task stays unchecked. Add one when the criterion has an obvious wrong answer the test might not catch. Create it with `git diff --no-renames > specs/[slug]/canaries/[case].patch` on a deliberately broken copy, then restore the code. Keep `Canary:` on a line of its own, holding only the paths (no notes after them); delete the line when there is no canary
+- **UNSCORED evidence:** when a Verify could not produce a verdict (command not found, environment down, timed out), record `Evidence: UNSCORED — [reason]` and leave the task unchecked. UNSCORED is neither a pass nor a fail: fix the environment and run it again
 - Not every field applies to pure coordination or documentation tasks. Any task that changes observable behavior, code, configuration or data **must** define objective verification.
 - Valid verification includes tests, lint, typecheck, build, commands, queries, HTTP requests, observable behavior, or a precisely defined manual check when automation is not practical.
 - `[x]` means the stated verification was executed and produced the expected result. It never means “the agent says it is finished.”
@@ -101,6 +103,8 @@
   Verify: `[command scoped to this behavior]`
 
   Contract tests: `tests/[module]/[case].test.ts`
+
+  Canary: `specs/[slug]/canaries/[case].patch`
 
   Done when: verification exits 0 and the implementation adds no behavior beyond the criterion
 

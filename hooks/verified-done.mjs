@@ -87,7 +87,8 @@ export async function handle(input, options = {}) {
 		if (result.action === "red") return JSON.stringify({ decision: "block", reason: result.message });
 		const text = statusText(result.verdict);
 		return JSON.stringify({
-			systemMessage: result.action === "gave-up" ? `verified-done: ${text}. Over to you.` : `verified-done: ${text}`,
+			// gave-up and unscored both end with the user: the agent can do no more about it.
+			systemMessage: result.action === "green" ? `verified-done: ${text}` : `verified-done: ${text}. Over to you.`,
 		});
 	}
 

@@ -30,6 +30,21 @@ Never edit the command, lower a threshold, delete an assertion or reinterpret an
 
 The rule above can be enforced by a tool instead of trusted. With ai-workflow-kit, run `npx ai-workflow-kit verify <slug> --freeze` once the 🔴 tests are written and reviewed: it records each task's Verify command and the hash of its test files (from `Verify` and the optional `Contract tests:` line) in `specs/<slug>/verify.lock.json`. From then on, a task whose command or locked test changed is reported as SUSPICIOUS and is not ticked. Commit the lock file. Accepting a changed proof (`--accept-change`) is the human's decision after reading the change; the implementing agent never runs it.
 
+## Proof validity
+
+Evidence counts only when the proof could tell right from wrong, and actually ran. A proof is valid when it passes four checks:
+
+| Check | Question | Where it is shown |
+|---|---|---|
+| **Oracle** | Does the intended implementation pass? | the 🟢 task's Evidence |
+| **Floor** | Did the proof fail before the behavior existed, for that reason? | the paired 🔴 task's Evidence |
+| **Canary** | Does a known-wrong implementation fail? | the 🟢 task's optional `Canary:` line, run by a proof runner such as ai-workflow-kit `verify` |
+| **Determinism** | Does it pass every time, not just once? | a repeated run (`verify --repeat N`) when flakiness is suspected |
+
+A proof that passes with a canary applied is **WEAK**: strengthen the test, never edit or delete the canary.
+
+A run that could not produce a verdict — command not found or not executable, the environment did not start, timed out — is **UNSCORED**. It is neither PASS nor FAIL: record `UNSCORED — [reason]`, keep the task unchecked, fix the environment, and run the same Verify again. **UNSCORED never closes a task**, and it is never a reason to change the behavior under test: fix the environment or the setup.
+
 ## When to fix and when to stop
 
 Attempt a fix when the expected behavior is clear, the architecture supports it, and the failure is caused by an implementation defect or local configuration within the task's scope.

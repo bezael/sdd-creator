@@ -59,6 +59,7 @@ Tangling code creates noise that hides defects and can block approval of the val
 
 ### 5. Tests
 
+- **proof validity**, for every criterion you mark PASS (see `verification-loop.md` § Proof validity): the paired 🔴 recorded a scored failure (floor), the 🟢 passed (oracle), a `Canary:` was caught when one exists, and the evidence is not UNSCORED. A critical criterion with no floor evidence is a **Critical** finding — its proof was never shown to fail. A missing canary is a **Suggestion**, never a blocker: name the wrong implementation the test would let through;
 - missing tests or checks for criteria and error paths;
 - tests coupled to implementation details instead of behavior;
 - weak assertions, false-positive mocks, skipped checks;
