@@ -26,6 +26,10 @@ The expected outcome is task-specific. A Green task commonly expects exit code 0
 
 Never edit the command, lower a threshold, delete an assertion or reinterpret an observation merely to turn FAIL into PASS. If Verify is invalid, treat that as a planning problem.
 
+### Locking the proof (optional)
+
+The rule above can be enforced by a tool instead of trusted. With ai-workflow-kit, run `npx ai-workflow-kit verify <slug> --freeze` once the 🔴 tests are written and reviewed: it records each task's Verify command and the hash of its test files (from `Verify` and the optional `Contract tests:` line) in `specs/<slug>/verify.lock.json`. From then on, a task whose command or locked test changed is reported as SUSPICIOUS and is not ticked. Commit the lock file. Accepting a changed proof (`--accept-change`) is the human's decision after reading the change; the implementing agent never runs it.
+
 ## When to fix and when to stop
 
 Attempt a fix when the expected behavior is clear, the architecture supports it, and the failure is caused by an implementation defect or local configuration within the task's scope.
