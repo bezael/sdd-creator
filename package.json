@@ -1,6 +1,6 @@
 {
   "name": "dominicode-sdd-creator",
-  "version": "1.10.0",
+  "version": "2.0.0",
   "description": "Dominicode skills for Pi: the SDD lifecycle and CBRM harness setup for agent-driven development, an extension that runs the lane's short loop before the agent may stop.",
   "keywords": [
     "pi-package",
