@@ -7,3 +7,4 @@ node_modules/
 docs/
 announcements/
 evals/results/
+specs/**/.work/

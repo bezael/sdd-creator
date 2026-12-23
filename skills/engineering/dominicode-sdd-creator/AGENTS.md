@@ -200,7 +200,7 @@ At the start of each implementation session, before touching code, create `specs
 
 #### Implement → Verify → Fix
 
-For each pending task, read its Criterion, Files, Verify and Done when contract; set the task-list status to `In Progress` when implementation actually starts; implement only that scope; execute Verify; and record evidence before checking it off. On failure, keep it unchecked and keep status `In Progress`, diagnose, apply the smallest valid fix and run the same verification again. Stop and reflow `spec.md` → `plan.md` → `tasks.md` whenever the failure exposes a durable requirements or architecture gap. Full stopping rules are in `references/verification-loop.md`.
+For each pending task, read its Criterion, Files, Verify and Done when contract; set the task-list status to `In Progress` when implementation actually starts; implement only that scope; execute Verify; and record evidence before checking it off. On failure, keep it unchecked and keep status `In Progress`, diagnose, apply the smallest valid fix and run the same verification again. Stop and reflow `spec.md` → `plan.md` → `tasks.md` whenever the failure exposes a durable requirements or architecture gap. Full stopping rules are in `references/verification-loop.md`. Evidence counts only from a valid proof that ran: see § Proof validity there (canaries, UNSCORED).
 
 #### Code Review
 
