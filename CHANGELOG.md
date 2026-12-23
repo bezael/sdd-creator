@@ -4,6 +4,8 @@ All notable changes to this project, following [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-23
+
 ### Added
 
 - **Runnable CBRM example:** the READMEs and `references/examples.md` link to [`bezael/cbrm-demo`](https://github.com/bezael/cbrm-demo), which takes the vote/unvote Issue to a verified PR with both skills, including a review that returned CHANGES REQUIRED on correct code.
